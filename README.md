@@ -74,6 +74,33 @@ Anthropic API key and forwards requests (same pattern as the `backend/` search s
 The included backend covers **web search**; a **Claude chat/agent proxy route** is the
 natural next addition — ask and it can be added to `backend/`, with the app pointed at it.
 
+## Enable the AI features (personal use) — Cloudflare
+
+The app now routes every Claude call through a same-origin proxy so your API key never
+reaches the browser. The proxy is `app/functions/api/claude.js` (a Cloudflare Pages
+Function at `POST /api/claude`). Inside the Claude artifact preview the app still calls the
+Anthropic API directly; on your own domain it calls `/api/claude`.
+
+**1. Add the secret key.** In the Pages project → Settings → Environment variables, add:
+- `ANTHROPIC_API_KEY` = your Anthropic API key (Production, and Preview if you use it).
+
+Optional hardening / control:
+- `ALLOWED_ORIGIN` = `https://marketpulse.risten.co.uk` (rejects calls from any other site).
+- `CLAUDE_MODEL` = a current model id, if the model name ever needs changing without a code edit.
+- `ANTHROPIC_BETA` = a beta header value, only if a future feature requires one.
+
+Then redeploy (Deployments → Retry, or push any commit) so the function picks up the vars.
+
+**2. Lock the page to just you (Cloudflare Access).**
+- Cloudflare dashboard → **Zero Trust** → Access → **Applications** → Add an application → **Self-hosted**.
+- Application domain: `marketpulse.risten.co.uk`.
+- Add a policy: Action **Allow**, rule **Emails** = your email address.
+- Save. Now anyone opening the URL gets a one-time-code login wall; only your email passes,
+  so no stranger can load the page or spend your API credits.
+
+**3. Set a spend cap.** In the Anthropic Console → Billing, set a monthly usage limit so the
+paid calls can never surprise you.
+
 ## Honesty notes (carried from the build)
 - AI probabilities, scores, RSI reads, correlations and conviction values are **model
   estimates from live sources, not guarantees** — and nothing here is financial advice.

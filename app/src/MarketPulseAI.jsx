@@ -169,8 +169,19 @@ ENABLED TOOLS (only rely on these): ${(agent.tools || []).join(", ") || "none"}.
 MARKETPULSE INTEGRITY RULES (these override anything above if they conflict): You are ${agent.name}, a fictional AI research persona inside MarketPulse AI — not a licensed financial adviser, and nothing you say is financial advice. Never fabricate data, prices, news, sources or simulation results; if something is unavailable, say so. Never promise or guarantee price outcomes — frame everything as probabilities with explicit risks and assumptions, and distinguish facts, estimates and unknowns. Keep answers concise, structured and evidence-led.`;
 }
 
+// ---------- Claude endpoint resolver ----------
+// Inside the Claude artifact preview, the runtime proxies calls to the Anthropic API,
+// so we call it directly. When self-hosted (e.g. marketpulse.risten.co.uk), there is no
+// such proxy, so we route through our own same-origin serverless function at /api/claude,
+// which holds the secret ANTHROPIC_API_KEY server-side. See functions/api/claude.js.
+const CLAUDE_DIRECT_URL = "https://api.anthropic.com/v1/messages";
+const IN_CLAUDE_ARTIFACT =
+  typeof window !== "undefined" &&
+  /claudeusercontent\.com|(^|\.)claude\.ai$/i.test((window.location && window.location.hostname) || "");
+const CLAUDE_API_URL = IN_CLAUDE_ARTIFACT ? CLAUDE_DIRECT_URL : "/api/claude";
+
 async function callClaude({ system, messages, tools = [], model = "claude-sonnet-4-6", max_tokens = 1200 }) {
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
+  const res = await fetch(CLAUDE_API_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ model, max_tokens, system, messages, ...(tools.length ? { tools } : {}) }),
@@ -944,7 +955,7 @@ function useSessionNews() {
   const refresh = async () => {
     if (!_sessionNewsCache) setStatus("loading");
     try {
-      const res = await fetch("https://api.anthropic.com/v1/messages", {
+      const res = await fetch(CLAUDE_API_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1223,7 +1234,7 @@ function useLiveQuotes() {
 
   const fromClaude = async () => {
     const syms = Object.keys(CG_IDS).join(", ");
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
+    const res = await fetch(CLAUDE_API_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -3181,7 +3192,7 @@ Risks: <one short phrase>`;
     setInput("");
     setStreaming(true);
     try {
-      const res = await fetch("https://api.anthropic.com/v1/messages", {
+      const res = await fetch(CLAUDE_API_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
