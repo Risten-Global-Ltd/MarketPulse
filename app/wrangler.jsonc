@@ -1,0 +1,12 @@
+{
+  // Deploys to the existing "marketpulse" Worker service via `npx wrangler deploy`.
+  "name": "marketpulse",
+  "main": "worker/index.js",
+  "compatibility_date": "2024-11-06",
+  // Serve the Vite build output as static assets, with SPA fallback to index.html.
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application"
+  }
+}
