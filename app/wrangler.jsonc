@@ -1,5 +1,6 @@
 {
   // Deploys to the existing "marketpulse" Worker service via `npx wrangler deploy`.
+  // Build-pipeline deploy bundles the static assets (dist/) + this Worker together.
   "name": "marketpulse",
   "main": "worker/index.js",
   "compatibility_date": "2024-11-06",
