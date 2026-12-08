@@ -186,7 +186,11 @@ async function callClaude({ system, messages, tools = [], model = "claude-sonnet
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ model, max_tokens, system, messages, ...(tools.length ? { tools } : {}) }),
   });
-  if (!res.ok) throw new Error("HTTP " + res.status);
+  if (!res.ok) {
+    let detail = "";
+    try { const t = await res.text(); try { const j = JSON.parse(t); detail = (j.error && j.error.message) || t; } catch { detail = t; } } catch {}
+    throw new Error("HTTP " + res.status + (detail ? ": " + String(detail).slice(0, 300) : ""));
+  }
   const data = await res.json();
   if (data.error) throw new Error(data.error.message || "API error");
   const blocks = Array.isArray(data.content) ? data.content : [];
@@ -3203,7 +3207,11 @@ Risks: <one short phrase>`;
           tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 3 }],
         }),
       });
-      if (!res.ok) throw new Error("HTTP " + res.status);
+      if (!res.ok) {
+        let detail = "";
+        try { const t = await res.text(); try { const j = JSON.parse(t); detail = (j.error && j.error.message) || t; } catch { detail = t; } } catch {}
+        throw new Error("HTTP " + res.status + (detail ? ": " + String(detail).slice(0, 300) : ""));
+      }
       const data = await res.json();
       if (data.error) throw new Error(data.error.message || "API error");
       setMsgs((m) => [...m, parseResponse(data)]);

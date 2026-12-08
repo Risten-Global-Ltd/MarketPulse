@@ -67,10 +67,12 @@ async function handleClaude(request, env) {
       body: JSON.stringify(body),
     });
   } catch (e) {
-    return json({ error: { message: "Upstream request failed: " + (e && e.message) } }, 502);
+    console.error("ANTHROPIC fetch threw:", (e && e.message) || e);
+    return json({ error: { message: "Upstream request failed: " + ((e && e.message) || e) } }, 502);
   }
 
   const text = await upstream.text();
+  if (!upstream.ok) console.error("Anthropic returned", upstream.status, text.slice(0, 300));
   return new Response(text, {
     status: upstream.status,
     headers: { "Content-Type": "application/json" },
