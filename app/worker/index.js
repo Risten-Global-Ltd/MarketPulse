@@ -52,12 +52,16 @@ async function handleClaude(request, env) {
     if (env.CLAUDE_MODEL) body.model = env.CLAUDE_MODEL;
   }
 
+  // Strip any stray whitespace/newlines that can sneak in when pasting the key/vars
+  // into the dashboard — a newline in a header value makes fetch throw "Invalid header value".
+  const clean = (v) => String(v || "").replace(/[\r\n\t]/g, "").trim();
   const headers = {
     "Content-Type": "application/json",
-    "x-api-key": env.ANTHROPIC_API_KEY,
-    "anthropic-version": env.ANTHROPIC_VERSION || "2023-06-01",
+    "x-api-key": clean(env.ANTHROPIC_API_KEY),
+    "anthropic-version": clean(env.ANTHROPIC_VERSION) || "2023-06-01",
   };
-  if (env.ANTHROPIC_BETA) headers["anthropic-beta"] = env.ANTHROPIC_BETA;
+  const beta = clean(env.ANTHROPIC_BETA);
+  if (beta) headers["anthropic-beta"] = beta;
 
   let upstream;
   try {
