@@ -203,9 +203,12 @@ async function callClaude({ system, messages, tools = [], model = "claude-sonnet
   return { text, sources };
 }
 
-async function runAgent(agent, task) {
-  const tools = (agent.tools || []).includes("Live Web Search") ? [WEB_SEARCH_TOOL] : [];
-  return callClaude({ system: buildAgentSystem(agent), messages: [{ role: "user", content: task }], tools, max_tokens: 1300 });
+async function runAgent(agent, task, opts = {}) {
+  // opts.web: force web search on/off (defaults to whether the agent has the tool)
+  // opts.maxUses: cap web searches (default 2). opts.maxTokens: response cap (default 1300).
+  const wantWeb = opts.web !== undefined ? opts.web : (agent.tools || []).includes("Live Web Search");
+  const tools = wantWeb ? [{ type: "web_search_20250305", name: "web_search", max_uses: opts.maxUses || 2 }] : [];
+  return callClaude({ system: buildAgentSystem(agent), messages: [{ role: "user", content: task }], tools, max_tokens: opts.maxTokens || 1300 });
 }
 
 // ---------- Persistent agent / report store ----------
@@ -2001,7 +2004,7 @@ function CommandCentreScreen({ seed, goTo }) {
     const today = new Date().toDateString();
     try {
       setStage("scouting");
-      const scout = await runAgent(sophia || store.agents[0], `Task from the user: "${q}". Using web search for CURRENT information (today is ${today}), find exactly 5 real candidate coins that best match this task right now. For each give the ticker, name and a one-line reason it is trending today. Respond with ONLY a JSON array, no prose, no code fences: [{"sym":"TICKER","name":"Name","why":"one line"}]`);
+      const scout = await runAgent(sophia || store.agents[0], `Task from the user: "${q}". Using web search for CURRENT information (today is ${today}), find exactly 5 real candidate coins that best match this task right now. For each give the ticker, name and a one-line reason it is trending today. Respond with ONLY a JSON array, no prose, no code fences: [{"sym":"TICKER","name":"Name","why":"one line"}]`, { web: true, maxUses: 2, maxTokens: 600 });
       addSrc(scout.sources);
       const cands = parseLooseJSON(scout.text, "array");
       if (!cands || !cands.length) throw new Error("Couldn't retrieve candidates — try rephrasing the task.");
@@ -2010,9 +2013,9 @@ function CommandCentreScreen({ seed, goTo }) {
 
       setStage("analysing");
       const [mk, dn, vk] = await Promise.all([
-        marcus ? runAgent(marcus, `Candidates: ${symList}. User goal: "${q}". For EACH candidate give a brief technical read and short-term direction. Respond with ONLY a JSON array: [{"sym":"TICKER","technical":"1-2 sentences","direction":"Bullish|Bearish|Neutral"}]`) : Promise.resolve({ text: "[]", sources: [] }),
-        daniel ? runAgent(daniel, `Candidates: ${symList}. For EACH give a one-line portfolio-fit / relative-strength note. Respond with ONLY a JSON array: [{"sym":"TICKER","portfolio":"one line"}]`) : Promise.resolve({ text: "[]", sources: [] }),
-        victoria ? runAgent(victoria, `Candidates: ${symList}. For EACH give the single biggest risk and a risk level. Respond with ONLY a JSON array: [{"sym":"TICKER","risk":"one line","riskLevel":"Low|Medium|High|Extreme"}]`) : Promise.resolve({ text: "[]", sources: [] }),
+        marcus ? runAgent(marcus, `Candidates: ${symList}. User goal: "${q}". For EACH candidate give a brief technical read and short-term direction. Respond with ONLY a JSON array: [{"sym":"TICKER","technical":"1-2 sentences","direction":"Bullish|Bearish|Neutral"}]`, { web: false, maxTokens: 500 }) : Promise.resolve({ text: "[]", sources: [] }),
+        daniel ? runAgent(daniel, `Candidates: ${symList}. For EACH give a one-line portfolio-fit / relative-strength note. Respond with ONLY a JSON array: [{"sym":"TICKER","portfolio":"one line"}]`, { web: false, maxTokens: 400 }) : Promise.resolve({ text: "[]", sources: [] }),
+        victoria ? runAgent(victoria, `Candidates: ${symList}. For EACH give the single biggest risk and a risk level. Respond with ONLY a JSON array: [{"sym":"TICKER","risk":"one line","riskLevel":"Low|Medium|High|Extreme"}]`, { web: false, maxTokens: 400 }) : Promise.resolve({ text: "[]", sources: [] }),
       ]);
       addSrc(mk.sources); addSrc(dn.sources); addSrc(vk.sources);
       const tech = parseLooseJSON(mk.text, "array") || [];
@@ -2025,7 +2028,7 @@ function CommandCentreScreen({ seed, goTo }) {
         const t = bySym(tech, c.sym), p = bySym(port, c.sym), r = bySym(rsk, c.sym);
         return `${c.sym} (${c.name}) — trending: ${c.why}. Technical[Marcus]: ${t.technical || "n/a"} (${t.direction || "?"}). Portfolio[Daniel]: ${p.portfolio || "n/a"}. Risk[Victoria]: ${r.risk || "n/a"} (${r.riskLevel || "?"}).`;
       }).join("\n");
-      const cons = await runAgent(alexander || store.agents[0], `User task: "${q}". Candidates with specialist input:\n${combined}\n\nProduce EXACTLY 5 final results. Each object must include: sym, name, trending (why it's trending today), fundamental (2-3 sentence fundamental analysis), technical (concise, from Marcus), risks (from Victoria plus your own, 1-2 sentences), probability (an INTEGER 0-100 — your estimated probability of a successful short-term trade given current events; an ESTIMATE, never a guarantee), confidence ("Low"|"Medium"|"High"), agents (array of contributing first names). Respond with ONLY a JSON array of 5 objects, no prose, no code fences.`);
+      const cons = await runAgent(alexander || store.agents[0], `User task: "${q}". Candidates with specialist input:\n${combined}\n\nProduce EXACTLY 5 final results. Each object must include: sym, name, trending (why it's trending today), fundamental (2-3 sentence fundamental analysis), technical (concise, from Marcus), risks (from Victoria plus your own, 1-2 sentences), probability (an INTEGER 0-100 — your estimated probability of a successful short-term trade given current events; an ESTIMATE, never a guarantee), confidence ("Low"|"Medium"|"High"), agents (array of contributing first names). Respond with ONLY a JSON array of 5 objects, no prose, no code fences.`, { web: false, maxTokens: 1500 });
       addSrc(cons.sources);
       let finals = parseLooseJSON(cons.text, "array");
       if (!finals || !finals.length) {
