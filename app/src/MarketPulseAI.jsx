@@ -216,6 +216,19 @@ const AGENTS_LS_KEY = "mpai_agents_v1";
 const REPORTS_LS_KEY = "mpai_reports_v1";
 const safeLoad = (k, fb) => { try { const v = typeof localStorage !== "undefined" && localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch { return fb; } };
 const safeSave = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+// Persist a piece of state to localStorage so research survives closing the screen.
+function usePersisted(key, initial) {
+  const [v, setV] = useState(() => { const s = safeLoad(key, undefined); return s === undefined ? initial : s; });
+  useEffect(() => { safeSave(key, v); }, [key, v]);
+  return [v, setV];
+}
+// Same, but revives a stored ISO string back into a Date object.
+function usePersistedDate(key) {
+  const [v, setV] = useState(() => { const s = safeLoad(key, null); return s ? new Date(s) : null; });
+  useEffect(() => { safeSave(key, v instanceof Date ? v.toISOString() : v); }, [key, v]);
+  return [v, setV];
+}
+const hasLoad = (key, empty) => { const s = safeLoad(key, empty); return Array.isArray(s) ? s.length > 0 : !!s; };
 const BACKEND_LS_KEY = "mpai_research_backend_v1";
 function getBackendConfig() { return safeLoad(BACKEND_LS_KEY, { url: "", key: "", verified: false }); }
 function setBackendConfig(cfg) { safeSave(BACKEND_LS_KEY, cfg); }
@@ -1980,9 +1993,9 @@ function CommandCentreScreen({ seed, goTo }) {
   const agentById = (id) => store.agents.find((a) => a.id === id);
   const firstNameMap = {}; store.agents.forEach((a) => { firstNameMap[a.name.split(" ")[0].toLowerCase()] = a; });
   const [task, setTask] = useState(seed || "");
-  const [stage, setStage] = useState("idle");
-  const [results, setResults] = useState([]);
-  const [sources, setSources] = useState([]);
+  const [stage, setStage] = useState(() => (hasLoad("mpai_cc_results", []) ? "done" : "idle"));
+  const [results, setResults] = usePersisted("mpai_cc_results", []);
+  const [sources, setSources] = usePersisted("mpai_cc_sources", []);
   const [error, setError] = useState(null);
   useEffect(() => { if (seed) setTask(seed); }, [seed]);
 
@@ -2145,10 +2158,10 @@ function GreedGauge({ greed }) {
 }
 
 function MemecoinScreen({ onDeepDive }) {
-  const [status, setStatus] = useState("idle");
-  const [coins, setCoins] = useState([]);
-  const [greed, setGreed] = useState(null);
-  const [updated, setUpdated] = useState(null);
+  const [status, setStatus] = useState(() => (hasLoad("mpai_meme_coins", []) ? "done" : "idle"));
+  const [coins, setCoins] = usePersisted("mpai_meme_coins", []);
+  const [greed, setGreed] = usePersisted("mpai_meme_greed", null);
+  const [updated, setUpdated] = usePersistedDate("mpai_meme_updated");
   const [error, setError] = useState(null);
 
   const run = async () => {
@@ -2240,10 +2253,10 @@ const greedLabel = (v) => { v = Number(v) || 0; return v < 25 ? "Extreme Fear" :
 
 function GreedIndexScreen() {
   const store = useContext(AgentsContext);
-  const [tab, setTab] = useState("newYork");
-  const [status, setStatus] = useState("idle");
-  const [data, setData] = useState(null);
-  const [updated, setUpdated] = useState(null);
+  const [tab, setTab] = usePersisted("mpai_greed_tab", "newYork");
+  const [status, setStatus] = useState(() => (hasLoad("mpai_greed_data", null) ? "done" : "idle"));
+  const [data, setData] = usePersisted("mpai_greed_data", null);
+  const [updated, setUpdated] = usePersistedDate("mpai_greed_updated");
   const [error, setError] = useState(null);
   const [assetQuery, setAssetQuery] = useState("");
 
@@ -2376,10 +2389,10 @@ function GreedIndexScreen() {
 // ---------- Overbought / Oversold Signals ----------
 function SignalsScreen() {
   const astore = useContext(AgentsContext);
-  const [status, setStatus] = useState("idle");
-  const [signals, setSignals] = useState([]);
-  const [sources, setSources] = useState([]);
-  const [updated, setUpdated] = useState(null);
+  const [status, setStatus] = useState(() => (hasLoad("mpai_sig_signals", []) ? "done" : "idle"));
+  const [signals, setSignals] = usePersisted("mpai_sig_signals", []);
+  const [sources, setSources] = usePersisted("mpai_sig_sources", []);
+  const [updated, setUpdated] = usePersistedDate("mpai_sig_updated");
   const [error, setError] = useState(null);
   const [autoAlert, setAutoAlert] = useState(true);
   const [alerted, setAlerted] = useState(0);
@@ -2483,10 +2496,10 @@ function MirrorMoversScreen() {
   const ctx = useContext(QuotesContext);
   const quotes = (ctx && ctx.quotes) || {};
   const astore = useContext(AgentsContext);
-  const [leader, setLeader] = useState("BTC");
-  const [status, setStatus] = useState("idle");
-  const [data, setData] = useState(null);
-  const [updated, setUpdated] = useState(null);
+  const [leader, setLeader] = usePersisted("mpai_mirror_leader", "BTC");
+  const [status, setStatus] = useState(() => (hasLoad("mpai_mirror_data", null) ? "done" : "idle"));
+  const [data, setData] = usePersisted("mpai_mirror_data", null);
+  const [updated, setUpdated] = usePersistedDate("mpai_mirror_updated");
   const [error, setError] = useState(null);
 
   const liveChg = (sym) => { const q = quotes[(sym || "").toUpperCase()]; return q && typeof q.chg === "number" ? q.chg : null; };
@@ -2589,12 +2602,12 @@ const TIMEFRAMES = ["15m", "30m", "1h", "24h"];
 function TimeframeScreen({ goTo }) {
   const store = useContext(AgentsContext);
   const agentById = (id) => store.agents.find((a) => a.id === id);
-  const [asset, setAsset] = useState("BTC");
-  const [stage, setStage] = useState("idle");
-  const [rows, setRows] = useState([]);
-  const [lead, setLead] = useState(null);
-  const [snapshot, setSnapshot] = useState(null);
-  const [sources, setSources] = useState([]);
+  const [asset, setAsset] = usePersisted("mpai_tf_asset", "BTC");
+  const [stage, setStage] = useState(() => (hasLoad("mpai_tf_rows", []) ? "done" : "idle"));
+  const [rows, setRows] = usePersisted("mpai_tf_rows", []);
+  const [lead, setLead] = usePersisted("mpai_tf_lead", null);
+  const [snapshot, setSnapshot] = usePersisted("mpai_tf_snapshot", null);
+  const [sources, setSources] = usePersisted("mpai_tf_sources", []);
   const [error, setError] = useState(null);
 
   const quick = ["BTC", "ETH", "SOL", "XRP", "Whole market"];
@@ -3009,12 +3022,12 @@ function WebResearchScreen() {
 function WealthTransferScreen() {
   const store = useContext(AgentsContext);
   const agentById = (id) => store.agents.find((a) => a.id === id);
-  const [stage, setStage] = useState("idle"); // idle|scanning|synthesizing|done|error
-  const [data, setData] = useState(null);
-  const [synth, setSynth] = useState(null);
-  const [sources, setSources] = useState([]);
+  const [stage, setStage] = useState(() => (hasLoad("mpai_wealth_data", null) ? "done" : "idle")); // idle|scanning|synthesizing|done|error
+  const [data, setData] = usePersisted("mpai_wealth_data", null);
+  const [synth, setSynth] = usePersisted("mpai_wealth_synth", null);
+  const [sources, setSources] = usePersisted("mpai_wealth_sources", []);
   const [error, setError] = useState(null);
-  const [updated, setUpdated] = useState(null);
+  const [updated, setUpdated] = usePersistedDate("mpai_wealth_updated");
   const busy = stage === "scanning" || stage === "synthesizing";
   const flowColor = { Inflow: "#10B981", Outflow: "#F87171", Neutral: "#94a3b8" };
   const horizonTone = { Near: "medium", Medium: "gold", Long: "neutral" };
